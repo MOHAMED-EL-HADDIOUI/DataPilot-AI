@@ -1,0 +1,53 @@
+# Env & secrets
+.env
+*.db
+*.sqlite
+*.sqlite3
+.claude/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.eggs/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+.npm/
+.eslintcache
+*.tsbuildinfo
+.turbo/
+.vercel/
+
+# Data
+data/uploads/
+**/evaluation/report.json
+datapilot.db
+*.log
+
+# Test reports and coverage
+coverage/
+.coverage
+htmlcov/
+playwright-report/
+test-results/
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# OneDrive
+*.tmp
+
+# Docker
+.pgdata

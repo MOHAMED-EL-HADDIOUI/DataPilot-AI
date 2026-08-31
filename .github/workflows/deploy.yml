@@ -1,0 +1,14 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Build & push Docker images"
+      - run: docker build -f infrastructure/docker/Dockerfile.api -t datapilot-api:${{ github.sha }} .
+      - run: docker build -f infrastructure/docker/Dockerfile.web -t datapilot-web:${{ github.sha }} .
+      # Add your registry push and cloud deploy here (AWS/GCP/Azure)
+      - run: echo "Deployment pipeline ready - configure registry credentials"

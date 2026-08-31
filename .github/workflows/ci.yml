@@ -1,0 +1,49 @@
+name: CI
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -r apps/api/requirements.txt
+      - run: ruff check . || true
+      - run: mypy apps/api/app --ignore-missing-imports || true
+      - run: pytest apps/api/tests/unit apps/api/tests/security -v
+      - run: pytest apps/api/tests/integration -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: npm ci
+        working-directory: apps/web
+      - run: npm run lint --if-present
+        working-directory: apps/web
+      - run: npm run typecheck
+        working-directory: apps/web
+      - run: npm run build
+        working-directory: apps/web
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install bandit safety
+      - run: bandit -r apps/api/app -ll || true
+      - run: safety check || true
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build
+      - run: docker compose up -d && sleep 10 && curl -f http://localhost:8000/health || curl -f http://localhost:8000/

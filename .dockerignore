@@ -1,0 +1,65 @@
+# Git & env & secrets
+.git
+.gitignore
+.env
+.env.local
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.eggs/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Node — premium build uses standalone, ignore local artefacts
+node_modules/
+.next/
+out/
+dist/
+.turbo/
+.parcel-cache/
+.pnp/
+.pnp.js
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# App specific — avoid 700MB context
+apps/web/node_modules
+apps/web/.next
+apps/web/out
+apps/web/dist
+apps/web/.turbo
+apps/api/.venv
+apps/api/__pycache__
+apps/api/data
+apps/api/datapilot.db
+apps/api/.pytest_cache
+data/uploads/
+data/*.tmp
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+
+# Docker
+.pgdata/
+pgdata/
+docker-compose.override.yml
+README.md
+datapilot_ai_architecture.svg
+3d-agent-mark.html
