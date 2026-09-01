@@ -150,8 +150,102 @@ async def create_metric(payload: dict, db: AsyncSession = Depends(get_db), curre
         raise HTTPException(status_code=403, detail="Forbidden")
     obj = MetricDefinition(organization_id=org_id, name=payload.get("name"), expression=payload.get("expression"), description=payload.get("description",""))
     db.add(obj)
+    await db.flush()
+    # Create v1
+    from app.models.entities import MetricVersion
+    v = MetricVersion(metric_id=obj.id, organization_id=org_id, version=1, name=obj.name, expression=obj.expression, description=obj.description, changed_by=current_user.id, change_reason="Initial version")
+    db.add(v)
     await db.commit()
     return {"id": obj.id}
+
+@router.patch("/metrics/{metric_id}")
+async def update_metric(metric_id: str, payload: dict, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    from app.models.entities import MetricVersion
+    obj = (await db.execute(select(MetricDefinition).where(MetricDefinition.id==metric_id))).scalar_one_or_none()
+    if not obj:
+        raise HTTPException(status_code=404, detail="Not found")
+    m = await db.execute(select(Membership).where(Membership.user_id==current_user.id, Membership.organization_id==obj.organization_id))
+    mem = m.scalar_one_or_none()
+    if not mem or mem.role not in ("owner","admin"):
+        raise HTTPException(status_code=403, detail="Only owner/admin can edit metrics")
+    # Create new version before update
+    last_v = (await db.execute(select(MetricVersion).where(MetricVersion.metric_id==metric_id).order_by(MetricVersion.version.desc()).limit(1))).scalars().first()
+    next_ver = (last_v.version + 1) if last_v else 1
+    v = MetricVersion(metric_id=obj.id, organization_id=obj.organization_id, version=next_ver, name=payload.get("name", obj.name), expression=payload.get("expression", obj.expression), description=payload.get("description", obj.description), changed_by=current_user.id, change_reason=payload.get("change_reason","Update"))
+    db.add(v)
+    if "name" in payload:
+        obj.name = payload["name"]
+    if "expression" in payload:
+        obj.expression = payload["expression"]
+    if "description" in payload:
+        obj.description = payload["description"]
+    await db.commit()
+    return {"updated": True, "version": next_ver}
+
+@router.get("/metrics/{metric_id}/versions")
+async def list_metric_versions(metric_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    from app.models.entities import MetricVersion
+    obj = (await db.execute(select(MetricDefinition).where(MetricDefinition.id==metric_id))).scalar_one_or_none()
+    if not obj:
+        raise HTTPException(status_code=404, detail="Not found")
+    m = await db.execute(select(Membership).where(Membership.user_id==current_user.id, Membership.organization_id==obj.organization_id))
+    if not m.scalar_one_or_none():
+        raise HTTPException(status_code=403, detail="Forbidden")
+    res = await db.execute(select(MetricVersion).where(MetricVersion.metric_id==metric_id).order_by(MetricVersion.version.desc()))
+    return [{"id": v.id, "version": v.version, "name": v.name, "expression": v.expression, "change_reason": v.change_reason, "created_at": v.created_at.isoformat()} for v in res.scalars().all()]
+
+@router.post("/share-links")
+async def create_share_link(payload: dict, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    from app.models.entities import ShareLink
+    import secrets, datetime
+    org_id = payload.get("organization_id")
+    m = await db.execute(select(Membership).where(Membership.user_id==current_user.id, Membership.organization_id==org_id))
+    if not m.scalar_one_or_none():
+        raise HTTPException(status_code=403, detail="Forbidden")
+    token = secrets.token_urlsafe(32)
+    expires = None
+    if payload.get("expires_in_days"):
+        expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=int(payload["expires_in_days"]))
+    link = ShareLink(
+        organization_id=org_id,
+        created_by=current_user.id,
+        target_type=payload.get("target_type","dashboard"),
+        target_id=payload.get("target_id",""),
+        token=token,
+        visibility=payload.get("visibility","organization"),
+        expires_at=expires,
+    )
+    db.add(link)
+    await db.commit()
+    await db.refresh(link)
+    return {"id": link.id, "token": link.token, "url": f"/share/{link.token}", "visibility": link.visibility}
+
+@router.get("/share/{token}")
+async def get_shared(token: str, db: AsyncSession = Depends(get_db)):
+    from app.models.entities import ShareLink
+    res = await db.execute(select(ShareLink).where(ShareLink.token==token))
+    link = res.scalar_one_or_none()
+    if not link or link.is_revoked:
+        raise HTTPException(status_code=404, detail="Not found or revoked")
+    if link.expires_at and link.expires_at < datetime.datetime.now(datetime.timezone.utc):
+        raise HTTPException(status_code=410, detail="Expired")
+    # Return target without org check (public link) — but do not leak PII, only metadata
+    return {"target_type": link.target_type, "target_id": link.target_id, "visibility": link.visibility}
+
+@router.post("/share/{token}/revoke")
+async def revoke_share(token: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    from app.models.entities import ShareLink
+    res = await db.execute(select(ShareLink).where(ShareLink.token==token))
+    link = res.scalar_one_or_none()
+    if not link:
+        raise HTTPException(status_code=404, detail="Not found")
+    m = await db.execute(select(Membership).where(Membership.user_id==current_user.id, Membership.organization_id==link.organization_id))
+    mem = m.scalar_one_or_none()
+    if not mem or mem.role not in ("owner","admin"):
+        raise HTTPException(status_code=403, detail="Only owner/admin can revoke")
+    link.is_revoked = True
+    await db.commit()
+    return {"revoked": True}
 
 # Connectors status
 @router.get("/connectors")

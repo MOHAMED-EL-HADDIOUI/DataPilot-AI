@@ -3,6 +3,7 @@ import { Fira_Sans, Fira_Code, Instrument_Sans } from "next/font/google"
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { CommandPalette } from "@/components/command-palette"
+import { CopilotProvider } from "@/components/copilot-provider"
 
 const firaSans = Fira_Sans({
   subsets: ["latin"],
@@ -49,7 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased selection:bg-amber-500/20 selection:text-amber-900 dark:selection:bg-amber-400/20" style={{ fontFamily: "var(--font-body), system-ui, sans-serif" }}>
-        <ThemeProvider><CommandPalette />{children}</ThemeProvider>
+        <ThemeProvider><CopilotProvider><CommandPalette />{children}</CopilotProvider></ThemeProvider>
       </body>
     </html>
   )

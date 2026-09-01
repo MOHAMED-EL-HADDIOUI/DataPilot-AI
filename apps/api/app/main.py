@@ -23,6 +23,8 @@ from app.routers import quality as quality_router
 from app.routers import scenarios as scenarios_router
 from app.routers import lineage as lineage_router
 from app.routers import usage as usage_router
+from app.routers import copilot as copilot_router
+from app.routers import investigations as investigations_router
 
 logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.INFO))
 logger = logging.getLogger(__name__)
@@ -131,6 +133,8 @@ app.include_router(quality_router.router)
 app.include_router(scenarios_router.router)
 app.include_router(lineage_router.router)
 app.include_router(usage_router.router)
+app.include_router(copilot_router.router)
+app.include_router(investigations_router.router)
 
 @app.get("/")
 async def root():
