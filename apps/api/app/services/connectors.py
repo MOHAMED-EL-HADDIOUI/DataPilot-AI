@@ -36,10 +36,14 @@ class PostgreSQLConnector:
             # List tables in public schema
             r = await conn.execute(text("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'"))
             tables = [row[0] for row in r.fetchall()]
-            # For each table, get columns
+            # For each table, get columns (use bound parameters for values)
             schema = {}
             for t in tables:
-                r2 = await conn.execute(text(f"SELECT column_name, data_type FROM information_schema.columns WHERE table_name='{t}'"))
+                # Validate table name from DB (already via information_schema, but still validate)
+                import re
+                if not re.match(r'^[a-zA-Z_][a-zA-Z0-9_]{0,63}$', t):
+                    continue
+                r2 = await conn.execute(text("SELECT column_name, data_type FROM information_schema.columns WHERE table_name=:t"), {"t": t})
                 schema[t] = [{"name": row[0], "type": row[1]} for row in r2.fetchall()]
             return {"tables": tables, "schema": schema}
 

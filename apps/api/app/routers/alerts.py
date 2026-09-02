@@ -8,7 +8,10 @@ from app.core.deps import get_current_user
 from app.models.entities import User, Membership, Alert, AlertEvent, Dataset, AuditLog
 from app.schemas.common import AlertCreate, AlertUpdate, AlertOut, AlertEventOut
 from app.services.alert_engine import evaluate_alert, generate_ai_explanation
+import logging
 import uuid
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"])
 
@@ -162,6 +165,12 @@ async def evaluate_single(alert_id: str, db: AsyncSession = Depends(get_db), cur
         alert.trigger_count += 1
         await db.commit()
         await db.refresh(event)
+        # Notify via abstraction (in-app + webhook/email if configured)
+        try:
+            from app.services.notifications import notify_alert_triggered
+            await notify_alert_triggered(alert, event, alert.organization_id)
+        except Exception as e:
+            logger.warning("alert notification failed for alert %s: %s", alert.id, e)
         return {"triggered": True, "event": event, "evidence": result.get("evidence"), "metric_value": result.get("metric_value")}
     else:
         await db.commit()
@@ -223,6 +232,12 @@ async def evaluate_due(organization_id: str = None, db: AsyncSession = Depends(g
                 db.add(event)
                 alert.last_triggered_at = now
                 alert.trigger_count += 1
+                # Notify (in-app + webhook)
+                try:
+                    from app.services.notifications import notify_alert_triggered
+                    await notify_alert_triggered(alert, event, alert.organization_id)
+                except Exception as e:
+                    logger.warning("alert notification failed for alert %s: %s", alert.id, e)
                 results.append({"alert_id": alert.id, "triggered": True, "metric": r.get("metric_value")})
             else:
                 results.append({"alert_id": alert.id, "triggered": False})

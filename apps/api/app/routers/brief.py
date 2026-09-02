@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
+import logging
 from typing import List
 from datetime import datetime, timezone, timedelta
 from app.core.database import get_db
@@ -9,6 +10,7 @@ from app.models.entities import User, Membership, ScheduledBrief, Dataset, Audit
 from app.schemas.common import BriefCreate
 
 router = APIRouter(prefix="/api/brief", tags=["brief"])
+logger = logging.getLogger(__name__)
 
 @router.get("/scheduled", response_model=List[dict])
 async def list_briefs(organization_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
@@ -62,12 +64,11 @@ async def generate_brief(payload: dict, db: AsyncSession = Depends(get_db), curr
     from app.services.alert_engine import _execute_sql_sync
     from app.services.analytics_engine import detect_trend, detect_anomalies_zscore
     from app.models.entities import Dataset
-    ds_res = await db.execute(select(Dataset).where(Dataset.id==dataset_id)) if dataset_id else None
+    ds_res = await db.execute(select(Dataset).where(Dataset.id==dataset_id, Dataset.organization_id==organization_id)) if dataset_id else None
     dataset = ds_res.scalar_one_or_none() if ds_res else None
     if not dataset:
         return {"brief": "No dataset available for brief generation.", "sections": []}
 
-    is_pg = "postgres" in dataset.table_name or "postgres" in str(dataset.table_name)  # fallback
     from app.core.config import settings
     is_pg = "postgres" in settings.database_url
     month_expr = "SUBSTRING(order_date::text, 1, 7)" if is_pg else "strftime('%Y-%m', order_date)"
@@ -96,6 +97,7 @@ async def generate_brief(payload: dict, db: AsyncSession = Depends(get_db), curr
         else:
             sections.append({"title": "Executive summary", "content": "Data briefing for " + dataset.name + f" ({dataset.row_count} rows)."})
     except Exception as e:
+        logger.warning("brief revenue analysis failed for dataset %s: %s", dataset_id, e)
         sections.append({"title": "Executive summary", "content": f"Brief generation partial: {e}"})
 
     # Anomalies
@@ -110,8 +112,8 @@ async def generate_brief(payload: dict, db: AsyncSession = Depends(get_db), curr
                 sections.append({"title": "Important anomalies", "content": f"{anom['count']} anomalous periods detected (z-score)."})
             else:
                 sections.append({"title": "Important anomalies", "content": "No anomalies detected."})
-    except:
-        pass
+    except Exception as e:
+        logger.warning("brief anomaly analysis failed for dataset %s: %s", dataset_id, e)
 
     # Add forecast, drivers etc. simplified
     sections.append({"title": "Revenue drivers", "content": "Top region/product breakdown available in dashboard."})

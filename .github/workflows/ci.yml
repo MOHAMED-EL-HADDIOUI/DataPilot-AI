@@ -9,20 +9,32 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: { python-version: '3.12' }
       - run: pip install -r apps/api/requirements.txt
       - run: ruff check . || true
       - run: mypy apps/api/app --ignore-missing-imports || true
       - run: pytest apps/api/tests/unit apps/api/tests/security -v
       - run: pytest apps/api/tests/integration -v
+      - run: python scripts/evaluate_agent.py
+        working-directory: .
+      - name: AI regression gates
+        run: |
+          python -c "
+          import json
+          r=json.load(open('apps/api/evaluation/report.json'))
+          s=r['summary']
+          assert s['valid_rate']>=99, f\"SQL validity {s['valid_rate']}% <99\"
+          assert s['exec_rate']>=99, f\"exec {s['exec_rate']}% <99\"
+          print('Gates passed')
+          "
 
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: '20' }
       - run: npm ci
         working-directory: apps/web
@@ -33,10 +45,25 @@ jobs:
       - run: npm run build
         working-directory: apps/web
 
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: '20' }
+      - run: npx playwright install --with-deps
+      - run: docker compose up -d --build
+      - run: npx playwright test --project=chromium
+        working-directory: tests/e2e
+
   security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: pip install semgrep
+      - name: Semgrep - blocking findings fail CI
+        run: semgrep scan --config auto --error
       - run: pip install bandit safety
       - run: bandit -r apps/api/app -ll || true
       - run: safety check || true
@@ -44,6 +71,7 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: docker compose config
       - run: docker compose build
-      - run: docker compose up -d && sleep 10 && curl -f http://localhost:8000/health || curl -f http://localhost:8000/
+      - run: docker compose up -d && sleep 30 && curl -f http://localhost:8000/health && curl -f http://localhost:8000/readiness && curl -f http://localhost:3000/ && curl -f http://localhost:3000/demo.mp4 -I | grep video/mp4

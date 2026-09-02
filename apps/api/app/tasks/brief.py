@@ -11,12 +11,12 @@ def generate_due_briefs(self):
         raise self.retry(exc=e)
 
 async def _async_generate_due():
-    from app.core.database import AsyncSessionLocal
+    from app.core.database import task_session
     from sqlalchemy import select, or_
     from datetime import datetime, timezone, timedelta
     from app.models.entities import ScheduledBrief
     now = datetime.now(timezone.utc)
-    async with AsyncSessionLocal() as db:
+    async with task_session() as db:
         q = select(ScheduledBrief).where(ScheduledBrief.is_active==True).where(or_(ScheduledBrief.next_run_at==None, ScheduledBrief.next_run_at <= now))
         res = await db.execute(q)
         briefs = res.scalars().all()
@@ -56,11 +56,11 @@ def generate_brief_now(organization_id: str, dataset_id: str = None):
     return {"status":"ok"}
 
 async def _generate_one(organization_id: str, dataset_id: str = None):
-    from app.core.database import AsyncSessionLocal
+    from app.core.database import task_session
     from sqlalchemy import select, desc
     from app.models.entities import Dataset, Insight
     from datetime import datetime, timezone
-    async with AsyncSessionLocal() as db:
+    async with task_session() as db:
         if not dataset_id:
             res = await db.execute(select(Dataset).where(Dataset.organization_id==organization_id).order_by(desc(Dataset.row_count)))
             ds = res.scalars().first()

@@ -6,6 +6,10 @@ from app.core.deps import get_current_user
 from app.models.entities import User, Membership, Memory, Dashboard, DashboardWidget, Report, AuditLog, MetricDefinition
 from typing import List
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api", tags=["extras"])
 
 # Memories
@@ -83,6 +87,11 @@ async def add_widget(dashboard_id: str, payload: dict, db: AsyncSession = Depend
     d = (await db.execute(select(Dashboard).where(Dashboard.id==dashboard_id))).scalar_one_or_none()
     if not d:
         raise HTTPException(status_code=404, detail="Not found")
+    # Membership must be checked against the dashboard's org (not the caller's payload)
+    m = await db.execute(select(Membership).where(Membership.user_id==current_user.id, Membership.organization_id==d.organization_id))
+    mem = m.scalar_one_or_none()
+    if not mem or mem.role not in ("owner", "admin", "analyst"):
+        raise HTTPException(status_code=403, detail="Analyst+ required")
     w = DashboardWidget(dashboard_id=dashboard_id, type=payload.get("type","chart"), title=payload.get("title","Widget"), config=payload.get("config",{}), position=payload.get("position",{}))
     db.add(w)
     await db.commit()
@@ -109,7 +118,7 @@ async def create_report(payload: dict, db: AsyncSession = Depends(get_db), curre
     content = {"sections": []}
     if dataset_id:
         from app.models.entities import Dataset
-        ds = (await db.execute(select(Dataset).where(Dataset.id==dataset_id))).scalar_one_or_none()
+        ds = (await db.execute(select(Dataset).where(Dataset.id==dataset_id, Dataset.organization_id==org_id))).scalar_one_or_none()
         if ds:
             content["sections"] = [
                 {"type":"kpi","title":"Dataset Overview","data": {"rows": ds.row_count, "columns": ds.column_count, "quality": ds.quality_score}},
@@ -474,8 +483,8 @@ async def global_search(q: str, organization_id: str, db: AsyncSession = Depends
         for s in sem:
             if s not in [r["title"] for r in results]:
                 results.append({"type":"memory","id":s.get("key",""),"title":s.get("key",""),"description":s.get("value","")[:80],"url":"/metrics"})
-    except:
-        pass
+    except Exception as e:
+        logger.warning("semantic memory search failed: %s", e)
     # Limit
     return {"results": results[:20], "query": q, "count": len(results[:20])}
 

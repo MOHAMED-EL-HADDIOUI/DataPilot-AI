@@ -83,11 +83,21 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="DataPilot AI API", version="1.0.0", description="Secure AI Business Intelligence Agent", lifespan=lifespan)
 
-origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip() if o.strip() != "*"]
+# Production: never allow wildcard, require explicit origins
+if settings.environment == "production":
+    if not origins:
+        raise RuntimeError("CORS_ORIGINS must be explicitly configured in production (no wildcard)")
+    cors_origins = origins
+    allow_creds = True
+else:
+    # Development: default to localhost:3000 if not configured, never wildcard
+    cors_origins = origins if origins else ["http://localhost:3000"]
+    allow_creds = True
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins if origins else ["*"],
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials=allow_creds,
     allow_methods=["*"],
     allow_headers=["*"],
 )

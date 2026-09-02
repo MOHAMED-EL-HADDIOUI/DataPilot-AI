@@ -3,6 +3,10 @@ import asyncio
 from celery import shared_task
 from app.core.celery_app import celery_app
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 @celery_app.task(bind=True, max_retries=3, default_retry_delay=60)
 def evaluate_due_alerts(self, organization_id: str = None):
     """Evaluate all ACTIVE alerts where next_run_at <= now (or manual). Creates AlertEvent deterministically."""
@@ -16,14 +20,14 @@ def evaluate_due_alerts(self, organization_id: str = None):
         raise self.retry(exc=e)
 
 async def _async_evaluate_due(organization_id: str = None):
-    from app.core.database import AsyncSessionLocal
+    from app.core.database import task_session
     from sqlalchemy import select
     from datetime import datetime, timezone
     from app.models.entities import Alert
     from app.services.alert_engine import evaluate_alert, generate_ai_explanation
     from app.models.entities import AlertEvent
 
-    async with AsyncSessionLocal() as db:
+    async with task_session() as db:
         q = select(Alert).where(Alert.status=="ACTIVE")
         if organization_id:
             q = q.where(Alert.organization_id==organization_id)
@@ -71,4 +75,9 @@ async def _async_evaluate_due(organization_id: str = None):
                 db.add(event)
                 alert.last_triggered_at = now
                 alert.trigger_count += 1
+                try:
+                    from app.services.notifications import notify_alert_triggered
+                    await notify_alert_triggered(alert, event, alert.organization_id)
+                except Exception as e:
+                    logger.warning("alert notification failed for alert %s: %s", alert.id, e)
         await db.commit()

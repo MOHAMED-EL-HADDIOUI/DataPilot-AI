@@ -7,6 +7,9 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.entities import User, Membership, Insight, Dataset, AuditLog
 from app.schemas.common import InsightOut
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/insights", tags=["insights"])
 
@@ -45,7 +48,6 @@ async def run_detective(payload: dict, db: AsyncSession = Depends(get_db), curre
     # 1. Fetch sample data for profiling (use dataset profile already)
     profile = dataset.profile or {}
     # 2. Monthly revenue trend
-    is_pg = "postgres" in dataset.table_name  # fallback, better check settings
     from app.core.config import settings
     is_pg = "postgres" in settings.database_url
     month_expr = "SUBSTRING(order_date::text, 1, 7)" if is_pg else "strftime('%Y-%m', order_date)"
@@ -61,14 +63,16 @@ async def run_detective(payload: dict, db: AsyncSession = Depends(get_db), curre
                 if trend.get("trend") == "decreasing":
                     insights.append({"title": f"Revenue decreasing trend", "severity": "HIGH", "metric": "revenue", "explanation": f"Revenue shows decreasing trend (slope {trend['slope']:.0f}, p={trend['p_value']:.3f}) over last {len(vals)} periods.", "evidence": {"trend": trend, "sql": sql}, "chart": {"type": "line", "data": res_hist["rows"]}})
                 elif trend.get("trend") == "increasing":
-                    insights.append({"title": f"Revenue increasing", "severity": "LOW", "metric": "revenue", "explanation": f"Positive trend slope {trend['slope']:.0f}.", "evidence": {"trend": trend}}),
-            except: pass
+                    insights.append({"title": f"Revenue increasing", "severity": "LOW", "metric": "revenue", "explanation": f"Positive trend slope {trend['slope']:.0f}.", "evidence": {"trend": trend}})
+            except Exception as e:
+                logger.warning("detective trend analysis failed: %s", e)
             # Anomalies
             try:
                 anom = detect_anomalies_zscore(pd.Series(vals))
                 if anom["count"] > 0:
                     insights.append({"title": f"{anom['count']} anomalous periods detected", "severity": "MEDIUM", "metric": "revenue", "explanation": f"Anomalies via z-score (threshold 3). Indices {anom['indices']}.", "evidence": {"anomalies": anom}})
-            except: pass
+            except Exception as e:
+                logger.warning("detective anomaly detection failed: %s", e)
 
     # 3. Product breakdown
     try:
@@ -83,7 +87,8 @@ async def run_detective(payload: dict, db: AsyncSession = Depends(get_db), curre
                 if share < 20:
                     insights.append({"title": f"Product {r['product']} underperforming ({share:.1f}% share)", "severity": "MEDIUM", "metric": "product", "explanation": f"Product {r['product']} has {share:.1f}% of revenue, lowest among products.", "evidence": {"product_breakdown": rows}})
                     break
-    except: pass
+    except Exception as e:
+        logger.warning("detective product breakdown failed: %s", e)
 
     # 4. Region
     try:
@@ -95,7 +100,8 @@ async def run_detective(payload: dict, db: AsyncSession = Depends(get_db), curre
             vals = [float(r["revenue"]) for r in rows]
             if vals and max(vals) > min(vals)*1.5:
                 insights.append({"title": "Regional disparity", "severity": "MEDIUM", "metric": "region", "explanation": f"Revenue varies significantly by region: {rows[0]['region']} {vals[0]:.0f} vs {rows[-1]['region']} {vals[-1]:.0f}.", "evidence": {"region_breakdown": rows}})
-    except: pass
+    except Exception as e:
+        logger.warning("detective region breakdown failed: %s", e)
 
     # Persist insights (max 5)
     created = []

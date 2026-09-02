@@ -51,3 +51,11 @@ Desktop.ini
 
 # Docker
 .pgdata
+
+# Terraform
+infrastructure/terraform/.terraform/
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+tfplan

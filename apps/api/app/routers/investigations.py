@@ -35,7 +35,7 @@ async def create_investigation(payload: dict, db: AsyncSession = Depends(get_db)
     month_expr = "SUBSTRING(order_date::text, 1, 7)" if is_pg else "strftime('%Y-%m', order_date)"
     dataset = None
     if dataset_id:
-        ds_res = await db.execute(select(Dataset).where(Dataset.id==dataset_id))
+        ds_res = await db.execute(select(Dataset).where(Dataset.id==dataset_id, Dataset.organization_id==org_id))
         dataset = ds_res.scalar_one_or_none()
     table = dataset.table_name if dataset else "orders"
     steps = []

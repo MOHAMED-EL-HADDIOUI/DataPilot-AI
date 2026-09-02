@@ -11,10 +11,10 @@ def scan_all_datasets(self):
         raise self.retry(exc=e, countdown=60)
 
 async def _async_scan_all():
-    from app.core.database import AsyncSessionLocal
+    from app.core.database import task_session
     from sqlalchemy import select
     from app.models.entities import Dataset
-    async with AsyncSessionLocal() as db:
+    async with task_session() as db:
         res = await db.execute(select(Dataset))
         datasets = res.scalars().all()
         for ds in datasets:

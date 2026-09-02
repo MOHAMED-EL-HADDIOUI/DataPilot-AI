@@ -90,7 +90,10 @@ def sanitize_column(name: str) -> str:
 
 async def ingest_dataframe(df: pd.DataFrame, dataset_name: str, engine) -> Tuple[str, Dict[str, Any]]:
     """Store dataframe into analytical DB and return table_name + profile"""
-    table_name = sanitize_table_name(dataset_name) + "_" + uuid.uuid4().hex[:6]
+    # 56 + 1 + 6 = 63: stays within the datasets.py identifier regex (<=64 chars)
+    # and the Postgres 63-byte identifier limit, so Postgres never silently
+    # truncates the name and breaks allowlist matching downstream.
+    table_name = f"{sanitize_table_name(dataset_name)[:56]}_{uuid.uuid4().hex[:6]}"
     profile = profile_dataframe(df)
     # infer sql types and create table
     # Use pandas to_sql via sync engine - need to handle async

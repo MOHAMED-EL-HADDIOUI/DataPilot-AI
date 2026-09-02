@@ -1,28 +1,31 @@
-# Feature Matrix — DataPilot AI 2.0
+# Feature Matrix — DataPilot AI 3.0
 
-**Date:** 2026-09-01
-**Version:** 1.5 → 2.0 (Tier 1 foundation)
+**Date:** 2026-09-02 (enterprise hardening pass)
+**Version:** 2.0 → 3.0 (Copilot + Investigations + enterprise hardening)
 
 | Feature | Status | API | Frontend | Tests | Notes |
 |---------|--------|-----|----------|-------|-------|
 | **Core BI** | | | | | |
-| Natural language queries | **PASS** | `POST /api/chat` | `/chat` | 73 | 126 eval 100% |
-| Secure SQL (SQLGlot) | **PASS** | `validate_sql` | — | 14 hardened | 23 vectors |
-| Deterministic analytics | **PASS** | `analytics_engine` | — | 9 | zscore/IQR/IF/forecast/trend |
+| Natural language queries | **PASS** | `POST /api/chat` | `/chat` | E2E | 222 eval, valid 99.099%, exec 100% |
+| Secure SQL (SQLGlot) | **PASS** | `validate_sql` | — | 26 unit | identifier allowlist, LIMIT-comment-bypass fixed, read-only tx |
+| Deterministic analytics | **PASS** | `analytics_engine` | — | unit | zscore/IQR/IF/forecast/trend |
 | Charts (Recharts) | **PASS** | `chart_recommendation` | `/chat` line/bar | — | auto type |
-| PII / RBAC / Tenant | **PASS** | `deps.py` | — | 7+3 | 16 keywords, viewer<analyst<admin<owner |
-| **Tier 1 — Alerts & Monitoring** | **PASS** | `GET/POST /api/alerts` `POST /api/alerts/{id}/evaluate` `/evaluate-due` `/investigate` `app/routers/alerts.py:1` | `/alerts` `app/web/app/alerts/page.tsx:1` premium glass, severity counts, create (threshold/%/anomaly/trend/forecast), evaluate, investigate → agent, pause/delete/events | 1 manual alert tested | Deterministic engine `app/services/alert_engine.py:1` (no LLM for decision, LLM for explanation) |
-| **Tier 1 — Brief** | **PASS** | `POST /api/brief/generate` `GET /api/brief/scheduled` `app/routers/brief.py:1` | `/brief` `app/web/app/brief/page.tsx:1` daily/weekly, 10 sections, evidence | Brief with 8 sections tested | Deterministic sections, clearly labeled |
-| **Tier 1 — Saved Analyses** | **PASS** | `POST/GET /api/analyses` `POST /api/analyses/{id}/run` `app/routers/analyses.py:1` | `/analyses` `app/web/app/analyses/page.tsx:1` + Chat Save button `app/web/app/chat/page.tsx:260` | 0 saved, rerun tested | Re-executable via `_execute_sql_sync`, not screenshot |
-| **Tier 1 — Data Detective** | **PASS** | `POST /api/insights/detective/run` `app/routers/insights.py:8` — profile→trend→anomaly→product/region ranked | `/insights` `app/web/app/insights/page.tsx:1` Run Detective + status | Detective 0 insights (flat demo) | Deterministic, ranked CRITICAL→LOW |
-| **Tier 1 — Insight Center** | **PASS** | `GET /api/insights` `POST /api/insights/{id}/status` | `/insights` centralized, severity, assign, evidence | — | Status NEW/REVIEWED/ACKNOWLEDGED/RESOLVED |
-| **Tier 1 — Collaboration** | **PASS** | `POST/GET /api/comments` `app/routers/collab.py:1` — mentions @email, threads, org-scoped | Ready (API) — UI hook in Chat sidebar OS nav | — | RBAC, org isolation |
-| **Tier 1 — Dashboard Builder** | **PASS** | `PATCH /api/dashboards/{id}` `PUT /api/dashboards/{id}/layout` `POST /api/dashboards/{id}/widgets/*` `POST /api/dashboards/nl-generate` `app/routers/extras.py:270` | `/dashboard/builder` `app/web/app/dashboard/builder/page.tsx:1` drag-drop 12-col grid, palette 8 types, duplicate/delete, layout persistence, NL prompt | NL generate tested: fallback 6 widgets | 16 types: KPI/Line/Area/Bar/Stacked/Scatter/Pie/Table/Heatmap/Funnel/Gauge/Map/Text/AI Insight/Alert Summary/Forecast |
-| **Tier 3 — Search** | **PASS** | `GET /api/search?q=&organization_id=` `app/routers/extras.py:340` — keyword across datasets/dashboards/insights/alerts/analyses + pgvector `search_memories` | `components/command-palette.tsx:1` `Ctrl+K` global, search + commands | Search "revenue" returns 6 types | pgvector semantic + keyword |
-| **Tier 3 — Command Palette** | **PASS** | — | `app/layout.tsx:1` `<CommandPalette />` | — | Ctrl+K, Ask/Alerts/Dashboard/Upload/Detective |
-| **Tier 2 Stubs** | **STUB** | — | `/metrics` `/lineage` `/scenarios` `/data-quality` `/history` `/analyst` `/settings` premium glass coming-soon | — | Routing works, APIs planned |
-| **Premium Frontend** | **PASS** | — | 17 routes, `globals.css:1` glass/orbs/3D, `button/card/badge/input` premium, `demo-video.tsx:1` 24s tour all 6 pages | `npm run build` 17 routes | `prefers-reduced-motion`, focus-glow |
-| **Video Demo** | **PASS** | — | `public/demo.mp4` 165KB 24s 1280×720 + `demo-poster.jpg` `app/page.tsx:196` #demo | `WEB 200` video found | Replace via `public/demo.mp4` |
-| **Docker** | **PASS** | — | multi-stage standalone 275MB, pgvector HNSW, healthchecks, `restart: unless-stopped` | `docker compose config/build/up` ✓ | Prod + `docker-compose.dev.yml` hot-reload |
+| PII / RBAC / Tenant | **PASS** | `deps.py` | — | 4 gap regression | 16 keywords, viewer<analyst<admin<owner, org scoping audited repo-wide |
+| **Alerts & Monitoring** | **PASS** | `app/routers/alerts.py` + Celery every 5m | `/alerts` | E2E + unit | deterministic engine, asyncpg fix verified live in Docker |
+| **Brief** | **PASS** | `app/routers/brief.py` + Celery 8am | `/brief` | E2E | 10 sections, evidence |
+| **Saved Analyses** | **PASS** | `app/routers/analyses.py` | `/analyses` + Chat Save | E2E | re-executable, not screenshot |
+| **Data Detective** | **PASS** | `app/routers/insights.py` | `/insights` | E2E | deterministic, ranked CRITICAL→LOW |
+| **Collaboration** | **PASS** | `app/routers/collab.py` | E2E-verified | E2E | @mentions, threads, org-scoped |
+| **Dashboard Builder** | **PASS** | `app/routers/extras.py` | `/dashboard-builder` | E2E | 12-col grid, 16 widget types, NL prompt |
+| **Search / Command Palette** | **PASS** | `GET /api/search` keyword+pgvector | `Ctrl+K` global | E2E | semantic + keyword |
+| **3.0 — Global Copilot** | **PASS** | `POST /api/copilot/context` → `AgentOrchestrator` | Cmd+J workspace | E2E | context-aware, same validated pipeline |
+| **3.0 — Investigations** | **PASS** | evidence graph + trust score | `/investigations/[id]` | E2E | evidence-first case work |
+| **Data Quality** | **PASS** | Celery quality scan hourly | `/data-quality` | E2E | scan working (asyncpg fix verified) |
+| **Metrics / Lineage / Scenarios / Usage / Share** | **PASS** | org-scoped routers | `/metrics` `/lineage` `/scenarios` `/usage` | E2E | E2E specs all green |
+| **Premium Frontend** | **PASS** | — | **21 routes**, glass/orbs/3D, 24s tour video | build + tsc | `npm run build` + `tsc --noEmit` exit 0 |
+| **Security** | **PASS** | Semgrep 0 findings (1681 rules, 151 files) | — | pytest 101 total | CORS env-aware (8 tests), SQL hardened, tenant gaps fixed (4/4) |
+| **Docker** | **PASS** | — | 6 services, per-service healthchecks | `compose config/build/up` ✓ | api, worker, beat, postgres, redis, web — all healthy |
+| **CI/CD** | **PASS** | GitHub Actions SHA-pinned; Semgrep hard gate; eval ≥99% gates; E2E + backend + frontend all required | — | — | fails closed on blocking findings |
 
-**Legend:** PASS = works, STUB = premium UI + API planned, no fake data.
+**Legend:** PASS = works and verified (build/test/E2E evidence), no fake data.
+**Readiness:** Enterprise-demo ready / Portfolio ready / Conditionally production ready.

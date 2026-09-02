@@ -60,7 +60,14 @@ async def get_schema(dataset_id: str, db: AsyncSession = Depends(get_db), curren
     sample = []
     try:
         with engine.connect() as conn:
-            result = conn.execute(sqlalchemy.text(f'SELECT * FROM "{ds.table_name}" LIMIT 5'))
+            # Validate identifier to prevent injection (table_name is sanitized via sanitize_table_name)
+            import re
+            if not re.match(r'^[a-zA-Z_][a-zA-Z0-9_]{0,63}$', ds.table_name):
+                raise ValueError(f"Invalid table name: {ds.table_name}")
+            # Use SQLAlchemy table construct for safe identifier handling
+            from sqlalchemy import table as sa_table, select as sa_select
+            tbl = sa_table(ds.table_name)
+            result = conn.execute(sa_select(tbl).limit(5))
             cols_names = list(result.keys())
             sample = [dict(zip(cols_names, r)) for r in result.fetchall()]
     except Exception as e:
@@ -142,7 +149,13 @@ async def delete_dataset(dataset_id: str, db: AsyncSession = Depends(get_db), cu
     engine = sqlalchemy.create_engine(sync_url)
     try:
         with engine.connect() as conn:
-            conn.execute(sqlalchemy.text(f'DROP TABLE IF EXISTS "{ds.table_name}"'))
+            import re
+            if not re.match(r'^[a-zA-Z_][a-zA-Z0-9_]{0,63}$', ds.table_name):
+                raise ValueError(f"Invalid table name: {ds.table_name}")
+            from sqlalchemy import table as sa_table
+            from sqlalchemy.schema import DropTable
+            tbl = sa_table(ds.table_name)
+            conn.execute(DropTable(tbl, if_exists=True))
             conn.commit()
     finally:
         engine.dispose()
@@ -156,6 +169,8 @@ async def update_column(dataset_id: str, column_id: str, payload: dict, db: Asyn
     if not col:
         raise HTTPException(status_code=404, detail="Column not found")
     ds = (await db.execute(select(Dataset).where(Dataset.id==dataset_id))).scalar_one_or_none()
+    if not ds:
+        raise HTTPException(status_code=404, detail="Dataset not found")
     m_res = await db.execute(select(Membership).where(Membership.user_id==current_user.id, Membership.organization_id==ds.organization_id))
     membership = m_res.scalar_one_or_none()
     if not membership:

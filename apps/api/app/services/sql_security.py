@@ -76,6 +76,13 @@ def validate_sql(sql: str, allowed_tables: Set[str], allowed_columns: Set[str] =
     if parsed is None:
         return False, "Unable to parse SQL", ""
 
+    # Reject queries containing SQL comments. The sanitized SQL is built from
+    # the original text, so a trailing comment would comment out the enforced
+    # LIMIT and defeat row-count capping; comments also let keywords hide from
+    # the text-level checks. Analytical SELECTs never need comments.
+    if any(getattr(node, "comments", None) for node in parsed.walk()):
+        return False, "SQL comments are not allowed", ""
+
     # Only SELECT (or UNION of SELECTs, or WITH) allowed
     # Allow Select, Union, With (which wraps Select)
     allowed_roots = (exp.Select, exp.Union)

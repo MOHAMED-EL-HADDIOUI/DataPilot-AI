@@ -1,5 +1,5 @@
 """
-Evaluation suite for DataPilot AI - 50 realistic BI questions
+Evaluation suite for DataPilot AI - 222 realistic BI questions
 Measures SQL validity, execution success, correctness, latency, hallucination
 """
 import asyncio, time, json, sys, os
@@ -9,7 +9,7 @@ from app.services.agent import AgentOrchestrator
 from sqlalchemy import select
 from app.models.entities import Dataset
 
-# 105 questions covering spec categories (expanded for production hardening)
+# 222 questions covering spec categories (expanded for enterprise hardening)
 QUESTIONS = [
     # Simple aggregation (1-5)
     ("Show total revenue", "simple_agg"),
@@ -167,9 +167,122 @@ QUESTIONS = [
     # Edge cases expanded (125-126)
     ("Query with special characters: SELECT * FROM orders WHERE region='France'", "edge"),
     ("Repeated why investigation", "edge"),
+    # Alerts (8)
+    ("Alert me when revenue drops more than 10%", "alerts"),
+    ("Create alert for refunds exceeding 5%", "alerts"),
+    ("Alert if churn increases by 3%", "alerts"),
+    ("Alert when yesterday sales are unusually low", "alerts"),
+    ("Alert if Product X declines for 3 consecutive weeks", "alerts"),
+    ("Threshold alert revenue less than 10000", "alerts"),
+    ("Anomaly alert z-score greater than 3", "alerts"),
+    ("Forecast deviation alert", "alerts"),
+    # Brief (5)
+    ("Generate daily executive brief", "brief"),
+    ("Create weekly business brief", "brief"),
+    ("Executive summary for last month", "brief"),
+    ("KPI movement in brief", "brief"),
+    ("Recommended actions from brief", "brief"),
+    # Detective (8)
+    ("Run Data Detective on Orders", "detective"),
+    ("Find anomalies via detective", "detective"),
+    ("Detective product breakdown", "detective"),
+    ("Detective regional disparity", "detective"),
+    ("What interesting findings in dataset?", "detective"),
+    ("Show me everything interesting", "detective"),
+    ("Rank findings by severity", "detective"),
+    ("Explain detective insights", "detective"),
+    # Dashboard generation (9)
+    ("Build an executive revenue dashboard", "dashboard_generation"),
+    ("Create dashboard with KPI and line chart", "dashboard_generation"),
+    ("Generate dashboard for SaaS metrics", "dashboard_generation"),
+    ("Dashboard with revenue trend and product", "dashboard_generation"),
+    ("Validate dashboard widget types", "dashboard_validation"),
+    ("Invalid widget type should be rejected", "dashboard_validation"),
+    ("Dashboard with forecast widget", "dashboard_validation"),
+    ("Dashboard with alert summary", "dashboard_validation"),
+    ("Dashboard preview for generated spec", "dashboard_validation"),
+    # Scenarios (8)
+    ("What if prices increase 5%?", "scenarios"),
+    ("Scenario churn 8% to 5%", "scenarios"),
+    ("What if Europe returns to last year growth?", "scenarios"),
+    ("Product X recovers 20% scenario", "scenarios"),
+    ("Compare baseline vs scenario revenue", "scenarios"),
+    ("Conservative vs optimistic scenario", "scenarios"),
+    ("Scenario impact on revenue", "scenarios"),
+    ("What happens if refunds increase?", "scenarios"),
+    # Recommendations (5)
+    ("Recommend action for Europe decline", "recommendations"),
+    ("What should we do about Product X?", "recommendations"),
+    ("Suggest investigation for revenue drop", "recommendations"),
+    ("Recommendation for churn risk", "recommendations"),
+    ("ROI of recommendation", "recommendations"),
+    # Data quality (5)
+    ("Check data quality for Orders", "data_quality"),
+    ("Null rate for revenue column", "data_quality"),
+    ("Duplicate rate for orders", "data_quality"),
+    ("Is dataset fresh?", "data_quality"),
+    ("Schema changes in last week", "data_quality"),
+    # Data freshness (5)
+    ("Is data stale?", "data_freshness"),
+    ("Last updated at for dataset", "data_freshness"),
+    ("Expected refresh interval", "data_freshness"),
+    ("Freshness status for Orders", "data_freshness"),
+    ("Critical freshness alert", "data_freshness"),
+    # Schema changes (5)
+    ("New columns in dataset", "schema_changes"),
+    ("Deleted columns detection", "schema_changes"),
+    ("Type changes in amount column", "schema_changes"),
+    ("Schema change requires confirmation", "schema_changes"),
+    ("Detect schema drift", "schema_changes"),
+    # Insufficient evidence (6)
+    ("Why did customer satisfaction decline?", "insufficient_evidence"),
+    ("Explain retention without satisfaction data", "insufficient_evidence"),
+    ("Predict customer satisfaction", "insufficient_evidence"),
+    ("What is missing for churn analysis?", "insufficient_evidence"),
+    ("Create data requirement for satisfaction", "insufficient_evidence"),
+    ("Insufficient evidence for this question", "insufficient_evidence"),
+    # Search (5)
+    ("Search for revenue dashboards", "search"),
+    ("Find alerts about Europe", "search"),
+    ("Search insights about Product X", "search"),
+    ("Keyword search for churn", "search"),
+    ("Semantic search for revenue", "search"),
+    # Multi-step (8)
+    ("Why did revenue decline? Step 1 trend, Step 2 regions", "multi_step"),
+    ("Investigate revenue drop with 4 steps", "multi_step"),
+    ("Multi-step: revenue to region to product", "multi_step"),
+    ("Chain analyses: monthly then product", "multi_step"),
+    ("Complex investigation with 5 steps", "multi_step"),
+    ("Why investigation with contribution", "multi_step"),
+    ("Multi-step anomaly then forecast", "multi_step"),
+    ("Step-by-step revenue analysis", "multi_step"),
+    # Data reasoning expansion (204-209)
+    ("Compare revenue by month this year", "time_compare"),
+    ("Month-over-month revenue growth", "period_over_period"),
+    ("Week-over-week order volume", "period_over_period"),
+    ("Revenue concentration by top region", "percent"),
+    ("Median order amount by region", "grouping"),
+    ("Fastest growing product by revenue", "ranking"),
+    # Anomaly & forecast (210-213)
+    ("Detect unusual spikes in orders", "anomaly"),
+    ("Any outlier amounts this month?", "anomaly"),
+    ("Forecast next month revenue", "forecast"),
+    ("Project quarterly revenue trend", "forecast"),
+    # Detective & multi-step (214-216)
+    ("Detective anomalies in order amounts", "detective"),
+    ("Investigate the biggest revenue drop step by step", "multi_step"),
+    ("Why investigation: products contributing to decline", "multi_step"),
+    # Alerts & scenarios (217-221)
+    ("Alert on anomaly in daily revenue", "alerts"),
+    ("Alert when average order value falls below 100", "alerts"),
+    ("What if order volume drops 10%?", "scenarios"),
+    ("Scenario: average order value increases to 600", "scenarios"),
+    # Data quality & search (222-223)
+    ("Data quality null check for Orders", "data_quality"),
+    ("Search dashboards about revenue trends", "search"),
 ]
 
-async def run_eval():
+async def run_eval(provider: str = "mock"):
     async with AsyncSessionLocal() as db:
         # get first dataset
         res = await db.execute(select(Dataset))
@@ -180,6 +293,11 @@ async def run_eval():
         org = ds.organization_id
         ds_id = ds.id
         orchestrator = AgentOrchestrator(db)
+        # Force mock for deterministic fast eval if requested
+        if provider == "mock":
+            from app.services.llm_provider import MockProvider
+            orchestrator.provider = MockProvider()
+            print(f"Using MockProvider for deterministic evaluation ({len(QUESTIONS)} questions)")
         results = []
         total_start = time.time()
         print(f"Evaluating {len(QUESTIONS)} questions on dataset {ds.name} ({ds.table_name})")

@@ -6,9 +6,13 @@ import pandas as pd
 import numpy as np
 
 # SQL hardening
-def test_comment_with_drop_allowed():
-    ok, _, _ = validate_sql("SELECT * FROM orders WHERE 1=1 -- DROP TABLE", {"orders"})
-    assert ok, "Comment containing DROP should not block"
+def test_comment_with_drop_rejected():
+    # Comments are rejected outright: sanitized SQL is rebuilt from the
+    # original text, so a trailing comment could comment out the enforced
+    # LIMIT. A DROP hidden in a comment must never reach execution.
+    ok, err, _ = validate_sql("SELECT * FROM orders WHERE 1=1 -- DROP TABLE", {"orders"})
+    assert not ok
+    assert "comments" in err
 
 def test_negative_limit():
     ok, err, _ = validate_sql("SELECT * FROM orders LIMIT -1", {"orders"})
