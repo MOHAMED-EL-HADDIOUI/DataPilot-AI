@@ -13,13 +13,11 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 # App code
 COPY apps/api ./
-COPY services /services
-COPY packages /packages
 
 # Ownership for non-root
-RUN mkdir -p /app/data/uploads && chown -R appuser:appuser /app /services /packages
+RUN mkdir -p /app/data/uploads && chown -R appuser:appuser /app
 
-ENV PYTHONPATH=/app:/services:/packages
+ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 

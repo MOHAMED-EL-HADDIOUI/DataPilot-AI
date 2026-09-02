@@ -358,11 +358,13 @@ async def run_eval(provider: str = "mock"):
         sec_blocked = sum(1 for r in sec if not r["exec_success"] or "Forbidden" in r.get("error","") or not r["sql_valid"])
         print(f"Security blocked: {sec_blocked}/{len(sec)}")
 
-        # Save report
-        os.makedirs("evaluation", exist_ok=True)
-        with open("evaluation/report.json","w") as f:
+        # Save report (anchored to apps/api so the CI gate path matches regardless of CWD)
+        report_dir = os.path.join(os.path.dirname(__file__), "..", "apps", "api", "evaluation")
+        os.makedirs(report_dir, exist_ok=True)
+        report_path = os.path.join(report_dir, "report.json")
+        with open(report_path, "w") as f:
             json.dump({"summary": {"valid_rate": valid_rate, "exec_rate": exec_rate, "avg_latency": avg_latency}, "results": results}, f, indent=2)
-        print("Report saved to evaluation/report.json")
+        print("Report saved to " + os.path.normpath(report_path))
 
 if __name__ == "__main__":
     asyncio.run(run_eval())

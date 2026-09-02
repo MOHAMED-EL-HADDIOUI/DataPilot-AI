@@ -4,6 +4,7 @@ on:
     branches: [main, develop]
   push:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   backend:
@@ -52,9 +53,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: '20' }
+      - run: npm ci
+        working-directory: tests/e2e
       - run: npx playwright install --with-deps
-      - run: docker compose up -d --build
-      - run: npx playwright test --project=chromium
+        working-directory: tests/e2e
+      - run: cp .env.example .env
+      - run: docker compose up -d --build --wait
+      - run: npx playwright test
         working-directory: tests/e2e
 
   security:
@@ -72,6 +77,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: cp .env.example .env
       - run: docker compose config
       - run: docker compose build
-      - run: docker compose up -d && sleep 30 && curl -f http://localhost:8000/health && curl -f http://localhost:8000/readiness && curl -f http://localhost:3000/ && curl -f http://localhost:3000/demo.mp4 -I | grep video/mp4
+      - run: docker compose up -d --wait && curl -f http://localhost:8000/health && curl -f http://localhost:8000/readiness && curl -f http://localhost:3000/ && curl -f http://localhost:3000/demo.mp4 -I | grep video/mp4
